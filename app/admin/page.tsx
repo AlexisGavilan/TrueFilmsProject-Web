@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   getAdminEvents,
   createAdminEvent,
@@ -11,11 +12,20 @@ import {
   uploadEventZipFile,
   getImageUrl,
   formatBytes,
+  getAuthToken,
+  clearAuthToken,
   AdminEvent,
   DiskSpace,
 } from '@/services/api';
 
+function isUnauthorizedError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return message.includes('401') || message.includes('403') || message.toLowerCase().includes('no autorizado');
+}
+
 export default function AdminPage() {
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [diskSpace, setDiskSpace] = useState<DiskSpace | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,7 +49,19 @@ export default function AdminPage() {
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [bannerVersion, setBannerVersion] = useState(0);
 
+  const redirectToLogin = () => {
+    clearAuthToken();
+    setAuthorized(false);
+    router.replace('/login');
+  };
+
   useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+    setAuthorized(true);
     loadData();
   }, []);
 
@@ -48,15 +70,28 @@ export default function AdminPage() {
       setLoading(true);
       const [eventsData, diskData] = await Promise.all([
         getAdminEvents(),
-        getDiskSpace().catch(() => null),
+        getDiskSpace().catch((err) => {
+          if (isUnauthorizedError(err)) throw err;
+          return null;
+        }),
       ]);
       setEvents(eventsData);
       setDiskSpace(diskData);
     } catch (err) {
+      if (isUnauthorizedError(err)) {
+        redirectToLogin();
+        return;
+      }
       console.error(err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogout = () => {
+    clearAuthToken();
+    router.push('/login');
+    router.refresh();
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -86,6 +121,10 @@ export default function AdminPage() {
       setSelectedFile(null);
       await loadData();
     } catch (err) {
+      if (isUnauthorizedError(err)) {
+        redirectToLogin();
+        return;
+      }
       alert('Error al crear el evento o subir el paquete de fotos');
     } finally {
       setCreating(false);
@@ -100,6 +139,10 @@ export default function AdminPage() {
       setNewCodeInput('');
       await loadData();
     } catch (err) {
+      if (isUnauthorizedError(err)) {
+        redirectToLogin();
+        return;
+      }
       alert('Error al actualizar el código');
     }
   };
@@ -118,6 +161,10 @@ export default function AdminPage() {
       setBannerVersion((prev) => prev + 1);
       await loadData();
     } catch (err) {
+      if (isUnauthorizedError(err)) {
+        redirectToLogin();
+        return;
+      }
       alert('Error al subir la imagen del banner');
     } finally {
       setUploadingBanner(false);
@@ -130,13 +177,38 @@ export default function AdminPage() {
       await deleteAdminEvent(id);
       await loadData();
     } catch (err) {
+      if (isUnauthorizedError(err)) {
+        redirectToLogin();
+        return;
+      }
       alert('Error al eliminar el evento');
     }
   };
 
+  if (authorized === null) {
+    return (
+      <main className="min-h-screen bg-neutral-950 text-neutral-300 flex items-center justify-center p-8">
+        <p className="text-sm">Verificando sesión de administrador...</p>
+      </main>
+    );
+  }
+
+  if (!authorized) {
+    return null;
+  }
+
   return (
     <main className="min-h-screen bg-neutral-950 text-neutral-100 p-8 max-w-6xl mx-auto space-y-8">
-      <h1 className="text-3xl font-bold">Panel de Administración - Gestión del Fotógrafo</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-800 pb-4">
+        <h1 className="text-3xl font-bold">Panel de Administración - Gestión del Fotógrafo</h1>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="bg-neutral-900 hover:bg-neutral-800 text-neutral-200 text-sm font-medium px-4 py-2 rounded-lg border border-neutral-700 w-fit transition"
+        >
+          Cerrar sesión
+        </button>
+      </div>
 
       {diskSpace && (
         <section className="bg-neutral-900 border border-neutral-800 p-6 rounded-lg shadow-lg">

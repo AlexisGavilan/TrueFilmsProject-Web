@@ -1,6 +1,7 @@
 const RAW_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api';
 const BACKEND_ORIGIN = RAW_API_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '');
 const API_BASE_URL = `${BACKEND_ORIGIN}/api`;
+const AUTH_TOKEN_KEY = 'truefilms_admin_token';
 
 // --- Tipos de Datos (DTOs de Spring Boot) ---
 export type MediaType = 'IMAGE' | 'VIDEO';
@@ -71,7 +72,6 @@ export interface DiskSpace {
   usagePercentage: number;
 }
 
-
 export interface AboutMeData {
   id?: number;
   heroImageUrl: string;
@@ -87,6 +87,59 @@ export interface UpdateAboutMePayload {
   subtitle?: string;
   description?: string;
   galleryImages: string[];
+}
+
+export interface LoginPayload {
+  username: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  username: string;
+  role: string;
+}
+
+// --- Helpers para gestionar el token en el navegador ---
+export function setAuthToken(token: string): void {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
+  }
+}
+
+export function getAuthToken(): string | null {
+  if (typeof window !== 'undefined') {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  }
+  return null;
+}
+
+export function clearAuthToken(): void {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  }
+}
+
+function getAuthHeaders(): HeadersInit {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// --- Endpoint de Login ---
+export async function loginAdmin(payload: LoginPayload): Promise<LoginResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    throw new Error('Usuario o contraseña incorrectos');
+  }
+
+  const data: LoginResponse = await res.json();
+  setAuthToken(data.token);
+  return data;
 }
 
 // --- Peticiones HTTP ---
@@ -138,7 +191,12 @@ export function getDownloadUrlByCode(code: string): string {
 
 // HU-2.2: Obtener el listado de eventos para la vista admin
 export async function getAdminEvents(): Promise<AdminEvent[]> {
-  const res = await fetch(`${API_BASE_URL}/admin/events`, { cache: 'no-store' });
+  const res = await fetch(`${API_BASE_URL}/admin/events`, {
+    cache: 'no-store',
+    headers: {
+      ...getAuthHeaders(),
+    },
+  });
   if (!res.ok) throw new Error('Error al obtener los eventos');
   return res.json();
 }
@@ -147,7 +205,10 @@ export async function getAdminEvents(): Promise<AdminEvent[]> {
 export async function createAdminEvent(payload: CreateEventPayload): Promise<AdminEvent> {
   const res = await fetch(`${API_BASE_URL}/admin/events`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Error al crear el evento');
@@ -158,7 +219,10 @@ export async function createAdminEvent(payload: CreateEventPayload): Promise<Adm
 export async function updateEventAccessCode(id: number, newAccessCode: string): Promise<AdminEvent> {
   const res = await fetch(`${API_BASE_URL}/admin/events/${id}/code`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
     body: JSON.stringify({ newAccessCode }),
   });
   if (!res.ok) throw new Error('Error al actualizar el código de acceso');
@@ -169,6 +233,9 @@ export async function updateEventAccessCode(id: number, newAccessCode: string): 
 export async function deleteAdminEvent(id: number): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/admin/events/${id}`, {
     method: 'DELETE',
+    headers: {
+      ...getAuthHeaders(),
+    },
   });
   if (!res.ok) throw new Error('Error al eliminar el evento');
 }
@@ -213,7 +280,12 @@ export async function downloadSinglePhoto(photoId: number): Promise<Blob> {
 
 // HU-4.3
 export async function getDiskSpace(): Promise<DiskSpace> {
-  const res = await fetch(`${API_BASE_URL}/admin/events/disk-space`, { cache: 'no-store' });
+  const res = await fetch(`${API_BASE_URL}/admin/events/disk-space`, {
+    cache: 'no-store',
+    headers: {
+      ...getAuthHeaders(),
+    },
+  });
   if (!res.ok) throw new Error('Error al obtener el espacio en disco');
   return res.json();
 }
@@ -224,6 +296,9 @@ export async function uploadEventZipFile(eventId: number, file: File): Promise<v
 
   const res = await fetch(`${API_BASE_URL}/admin/events/${eventId}/file`, {
     method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+    },
     body: formData,
   });
 
@@ -277,7 +352,10 @@ export async function getAboutMe(): Promise<AboutMeData> {
 export async function updateAboutMe(payload: UpdateAboutMePayload): Promise<AboutMeData> {
   const res = await fetch(`${API_BASE_URL}/admin/about-me`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Error al actualizar la información de Sobre mí');
@@ -294,6 +372,9 @@ export async function uploadAboutMeImage(
 
   const res = await fetch(`${API_BASE_URL}/admin/about-me/images/${slot}`, {
     method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+    },
     body: formData,
   });
 
