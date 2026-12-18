@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   getAdminEvents,
   createAdminEvent,
   updateEventAccessCode,
+  reorderAdminEvents,
   uploadEventBannerFile,
   deleteAdminEvent,
   getDiskSpace,
@@ -20,15 +21,26 @@ import {
 
 function isUnauthorizedError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err ?? '');
-  return message.includes('401') || message.includes('403') || message.toLowerCase().includes('no autorizado');
+  return (
+    message.includes('401') ||
+    message.includes('403') ||
+    message.toLowerCase().includes('no autorizado')
+  );
 }
 
 export default function AdminPage() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [events, setEvents] = useState<AdminEvent[]>([]);
+  const [savedOrderIds, setSavedOrderIds] = useState<number[]>([]);
   const [diskSpace, setDiskSpace] = useState<DiskSpace | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Estado para arrastrar y soltar (drag & drop) y guardar orden
+  const [draggedEventId, setDraggedEventId] = useState<number | null>(null);
+  const [dragOverEventId, setDragOverEventId] = useState<number | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderFeedback, setOrderFeedback] = useState<string | null>(null);
 
   // Estado para el formulario de nuevo evento
   const [title, setTitle] = useState('');
@@ -76,7 +88,9 @@ export default function AdminPage() {
         }),
       ]);
       setEvents(eventsData);
+      setSavedOrderIds(eventsData.map((evt) => evt.id));
       setDiskSpace(diskData);
+      setOrderFeedback(null);
     } catch (err) {
       if (isUnauthorizedError(err)) {
         redirectToLogin();
@@ -85,6 +99,87 @@ export default function AdminPage() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const hasOrderChanges = useMemo(() => {
+    const currentIds = events.map((evt) => evt.id);
+    if (currentIds.length !== savedOrderIds.length) return false;
+    return currentIds.some((id, idx) => id !== savedOrderIds[idx]);
+  }, [events, savedOrderIds]);
+
+  const moveEventInList = (sourceId: number, targetId: number) => {
+    if (sourceId === targetId) return;
+    setEvents((prev) => {
+      const fromIndex = prev.findIndex((item) => item.id === sourceId);
+      const toIndex = prev.findIndex((item) => item.id === targetId);
+      if (fromIndex === -1 || toIndex === -1) return prev;
+
+      const updated = [...prev];
+      const [movedItem] = updated.splice(fromIndex, 1);
+      updated.splice(toIndex, 0, movedItem);
+      return updated;
+    });
+    setOrderFeedback(null);
+  };
+
+  const handleDragStart = (e: React.DragEvent<HTMLTableRowElement>, id: number) => {
+    setDraggedEventId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(id));
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLTableRowElement>, targetId: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverEventId !== targetId) {
+      setDragOverEventId(targetId);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLTableRowElement>, targetId: number) => {
+    e.preventDefault();
+    const fromDataTransfer = Number(e.dataTransfer.getData('text/plain'));
+    const sourceId = draggedEventId ?? (Number.isNaN(fromDataTransfer) ? null : fromDataTransfer);
+
+    if (sourceId !== null) {
+      moveEventInList(sourceId, targetId);
+    }
+
+    setDraggedEventId(null);
+    setDragOverEventId(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedEventId(null);
+    setDragOverEventId(null);
+  };
+
+  const handleDiscardOrder = () => {
+    const byId = new Map(events.map((evt) => [evt.id, evt]));
+    const restored = savedOrderIds
+      .map((id) => byId.get(id))
+      .filter((evt): evt is AdminEvent => Boolean(evt));
+    setEvents(restored);
+    setOrderFeedback(null);
+  };
+
+  const handleSaveOrder = async () => {
+    if (!hasOrderChanges || savingOrder) return;
+    try {
+      setSavingOrder(true);
+      const orderedIds = events.map((evt) => evt.id);
+      await reorderAdminEvents(orderedIds);
+      setSavedOrderIds(orderedIds);
+      setOrderFeedback('Orden de eventos guardado. Así se mostrará en la pestaña de eventos.');
+    } catch (err) {
+      if (isUnauthorizedError(err)) {
+        redirectToLogin();
+        return;
+      }
+      alert('Error al guardar el nuevo orden de los eventos');
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -220,11 +315,15 @@ export default function AdminPage() {
             </div>
             <div className="bg-neutral-950 p-4 rounded border border-neutral-800">
               <span className="text-sm text-neutral-400">Usado</span>
-              <p className="text-2xl font-bold text-amber-500">{formatBytes(diskSpace.usedSpaceBytes)}</p>
+              <p className="text-2xl font-bold text-amber-500">
+                {formatBytes(diskSpace.usedSpaceBytes)}
+              </p>
             </div>
             <div className="bg-neutral-950 p-4 rounded border border-neutral-800">
               <span className="text-sm text-neutral-400">Disponible</span>
-              <p className="text-2xl font-bold text-emerald-500">{formatBytes(diskSpace.freeSpaceBytes)}</p>
+              <p className="text-2xl font-bold text-emerald-500">
+                {formatBytes(diskSpace.freeSpaceBytes)}
+              </p>
             </div>
           </div>
           <div className="w-full bg-neutral-950 rounded-full h-4 overflow-hidden border border-neutral-800">
@@ -274,7 +373,9 @@ export default function AdminPage() {
             />
           </div>
           <div>
-            <label className="block text-sm text-neutral-400 mb-1">Días de Disponibilidad (Caducidad) *</label>
+            <label className="block text-sm text-neutral-400 mb-1">
+              Días de Disponibilidad (Caducidad) *
+            </label>
             <input
               type="number"
               min="1"
@@ -284,7 +385,9 @@ export default function AdminPage() {
               className="w-full bg-neutral-800 border border-neutral-700 rounded p-2 text-white"
               required
             />
-            <p className="text-xs text-neutral-500 mt-1">Por defecto 5 días. Pasado este tiempo se borrará automáticamente.</p>
+            <p className="text-xs text-neutral-500 mt-1">
+              Por defecto 5 días. Pasado este tiempo se borrará automáticamente.
+            </p>
           </div>
           <div className="md:col-span-2">
             <label className="block text-sm text-neutral-400 mb-1">Descripción</label>
@@ -317,7 +420,56 @@ export default function AdminPage() {
       </section>
 
       <section className="bg-neutral-900 border border-neutral-800 p-6 rounded-lg">
-        <h2 className="text-xl font-bold mb-4">Eventos Activos y Códigos de Acceso</h2>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+          <div>
+            <h2 className="text-xl font-bold">Eventos Activos y Códigos de Acceso</h2>
+            <p className="text-xs text-neutral-400 mt-1">
+              Arrastra las filas desde el asa <span className="font-mono text-neutral-200">⋮⋮</span>{' '}
+              para elegir el orden en la pestaña de eventos y pulsa{' '}
+              <span className="text-amber-400 font-medium">Guardar orden</span>.
+            </p>
+          </div>
+
+          {events.length > 1 && (
+            <div className="flex items-center gap-2 shrink-0">
+              {hasOrderChanges && (
+                <button
+                  type="button"
+                  disabled={savingOrder}
+                  onClick={handleDiscardOrder}
+                  className="bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-sm font-medium px-3 py-2 rounded border border-neutral-700 transition disabled:opacity-50"
+                >
+                  Descartar
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!hasOrderChanges || savingOrder}
+                onClick={handleSaveOrder}
+                className={`text-sm font-semibold px-4 py-2 rounded transition ${
+                  hasOrderChanges
+                    ? 'bg-amber-600 hover:bg-amber-500 text-white shadow'
+                    : 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
+                }`}
+              >
+                {savingOrder ? 'Guardando orden...' : 'Guardar orden'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {hasOrderChanges && (
+          <div className="mb-4 px-3 py-2 rounded bg-amber-950/50 border border-amber-700/50 text-amber-300 text-xs">
+            Tienes cambios de orden sin guardar. Pulsa “Guardar orden” para aplicarlos.
+          </div>
+        )}
+
+        {!hasOrderChanges && orderFeedback && (
+          <div className="mb-4 px-3 py-2 rounded bg-emerald-950/50 border border-emerald-700/50 text-emerald-300 text-xs">
+            {orderFeedback}
+          </div>
+        )}
+
         {loading ? (
           <p className="text-neutral-500">Cargando eventos...</p>
         ) : events.length === 0 ? (
@@ -327,6 +479,7 @@ export default function AdminPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-neutral-800 text-neutral-400 text-sm">
+                  <th className="p-3 w-10" aria-label="Reordenar"></th>
                   <th className="p-3">Título</th>
                   <th className="p-3">Fecha del Evento</th>
                   <th className="p-3">Caduca el</th>
@@ -336,7 +489,7 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {events.map((evt: any) => {
+                {events.map((evt: AdminEvent) => {
                   const formattedExpiration = evt.expiresAt
                     ? new Date(evt.expiresAt).toLocaleDateString('es-ES', {
                         day: 'numeric',
@@ -345,8 +498,33 @@ export default function AdminPage() {
                       })
                     : 'N/A';
 
+                  const isDragging = draggedEventId === evt.id;
+                  const isDragOver = dragOverEventId === evt.id && draggedEventId !== evt.id;
+
                   return (
-                    <tr key={evt.id} className="border-b border-neutral-800/50 hover:bg-neutral-800/30">
+                    <tr
+                      key={evt.id}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, evt.id)}
+                      onDragOver={(e) => handleDragOver(e, evt.id)}
+                      onDrop={(e) => handleDrop(e, evt.id)}
+                      onDragEnd={handleDragEnd}
+                      className={`border-b border-neutral-800/50 transition ${
+                        isDragging
+                          ? 'opacity-50 bg-neutral-800/60'
+                          : isDragOver
+                          ? 'bg-amber-950/30 border-t-2 border-t-amber-500'
+                          : 'hover:bg-neutral-800/30'
+                      }`}
+                    >
+                      <td className="p-3 text-neutral-400 select-none">
+                        <span
+                          title="Arrastra para reordenar"
+                          className="inline-flex items-center justify-center w-6 h-7 rounded hover:bg-neutral-800 hover:text-amber-400 cursor-grab active:cursor-grabbing font-bold tracking-tighter"
+                        >
+                          ⋮⋮
+                        </span>
+                      </td>
                       <td className="p-3 font-semibold">{evt.title}</td>
                       <td className="p-3 text-neutral-400">{evt.eventDate}</td>
                       <td className="p-3 text-amber-300 text-sm">{formattedExpiration}</td>

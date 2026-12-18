@@ -1,15 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
-export interface AboutMeData {
-  id?: number;
-  heroImageUrl: string;
-  title: string;
-  subtitle: string;
-  description: string;
-  galleryImages: string[];
-}
+import {
+  getAboutMe,
+  updateAboutMe,
+  uploadAboutMeImage,
+  getImageUrl,
+  AboutMeData,
+  AboutMeImageSlot,
+} from '@/services/api';
 
 export default function AdminAboutMePage() {
   const [loading, setLoading] = useState(true);
@@ -19,13 +18,13 @@ export default function AdminAboutMePage() {
   const [title, setTitle] = useState('Quien soy?');
   const [subtitle, setSubtitle] = useState('');
   const [description, setDescription] = useState('');
-  
+
   // URLs actuales recibidas del backend
   const [heroImageUrl, setHeroImageUrl] = useState('');
   const [galleryImages, setGalleryImages] = useState<string[]>(['', '', '', '']);
 
   // Control de subida de archivos puntuales
-  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<AboutMeImageSlot | null>(null);
 
   useEffect(() => {
     fetchAboutMeData();
@@ -34,15 +33,12 @@ export default function AdminAboutMePage() {
   const fetchAboutMeData = async () => {
     try {
       setLoading(true);
-      const res = await fetch('http://localhost:8080/api/about-me');
-      if (res.ok) {
-        const data: AboutMeData = await res.json();
-        setTitle(data.title || 'Quien soy?');
-        setSubtitle(data.subtitle || '');
-        setDescription(data.description || '');
-        setHeroImageUrl(data.heroImageUrl || '');
-        setGalleryImages(data.galleryImages || ['', '', '', '']);
-      }
+      const data: AboutMeData = await getAboutMe();
+      setTitle(data.title || 'Quien soy?');
+      setSubtitle(data.subtitle || '');
+      setDescription(data.description || '');
+      setHeroImageUrl(data.heroImageUrl || '');
+      setGalleryImages(data.galleryImages || ['', '', '', '']);
     } catch (err) {
       console.error('Error al cargar datos de Sobre Mí:', err);
     } finally {
@@ -55,21 +51,16 @@ export default function AdminAboutMePage() {
     e.preventDefault();
     try {
       setSavingTexts(true);
-      const res = await fetch('http://localhost:8080/api/admin/about-me', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title,
-          subtitle,
-          description,
-          heroImageUrl,
-          galleryImages,
-        }),
+      await updateAboutMe({
+        title,
+        subtitle,
+        description,
+        heroImageUrl,
+        galleryImages,
       });
-
-      if (!res.ok) throw new Error('Error al actualizar textos');
       alert('Textos actualizados con éxito');
     } catch (err) {
+      console.error('Error al guardar textos de Sobre Mí:', err);
       alert('Error al guardar los cambios');
     } finally {
       setSavingTexts(false);
@@ -77,24 +68,15 @@ export default function AdminAboutMePage() {
   };
 
   // Subir archivo de imagen para un Slot específico ('hero', 'gallery-1', etc.)
-  const handleImageUpload = async (slot: string, file: File) => {
+  const handleImageUpload = async (slot: AboutMeImageSlot, file: File) => {
     try {
       setUploadingSlot(slot);
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const res = await fetch(`http://localhost:8080/api/admin/about-me/images/${slot}`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!res.ok) throw new Error('Error al subir la imagen');
-      
-      const updatedData: AboutMeData = await res.json();
+      const updatedData: AboutMeData = await uploadAboutMeImage(slot, file);
       setHeroImageUrl(updatedData.heroImageUrl);
       setGalleryImages(updatedData.galleryImages);
       alert(`Imagen del slot [${slot}] actualizada correctamente.`);
     } catch (err) {
+      console.error(`Error al subir imagen en slot [${slot}]:`, err);
       alert('Fallo al subir la imagen');
     } finally {
       setUploadingSlot(null);
@@ -105,7 +87,7 @@ export default function AdminAboutMePage() {
     return <div className="p-6 text-neutral-500">Cargando configuración de Sobre Mí...</div>;
   }
 
-  const gallerySlots = [
+  const gallerySlots: { slot: AboutMeImageSlot; label: string; idx: number }[] = [
     { slot: 'gallery-1', label: 'Foto Inferior 1', idx: 0 },
     { slot: 'gallery-2', label: 'Foto Inferior 2', idx: 1 },
     { slot: 'gallery-3', label: 'Foto Inferior 3', idx: 2 },
@@ -130,7 +112,7 @@ export default function AdminAboutMePage() {
           <div className="aspect-video bg-neutral-950 rounded border border-neutral-800 overflow-hidden flex items-center justify-center relative">
             {heroImageUrl ? (
               <img
-                src={`http://localhost:8080${heroImageUrl}`}
+                src={getImageUrl(heroImageUrl)}
                 alt="Cabecera"
                 className="w-full h-full object-cover"
               />
@@ -214,7 +196,7 @@ export default function AdminAboutMePage() {
                 <div className="aspect-[3/4] bg-neutral-900 rounded border border-neutral-800 overflow-hidden flex items-center justify-center">
                   {currentUrl ? (
                     <img
-                      src={`http://localhost:8080${currentUrl}`}
+                      src={getImageUrl(currentUrl)}
                       alt={label}
                       className="w-full h-full object-cover"
                     />

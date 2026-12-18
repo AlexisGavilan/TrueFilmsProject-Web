@@ -35,6 +35,7 @@ export interface GalleryEvent {
   bannerImageUrl?: string | null;
   zipFileName?: string;
   expiresAt: string;
+  sortOrder?: number;
 }
 
 export interface AdminEvent {
@@ -46,6 +47,7 @@ export interface AdminEvent {
   bannerImageUrl?: string | null;
   createdAt: string;
   expiresAt: string;
+  sortOrder?: number;
 }
 
 export interface CreateEventPayload {
@@ -227,6 +229,21 @@ export async function updateEventAccessCode(id: number, newAccessCode: string): 
   });
   if (!res.ok) throw new Error('Error al actualizar el código de acceso');
   return res.json();
+}
+
+// Guardar el nuevo orden de los eventos desde el panel admin
+export async function reorderAdminEvents(eventIds: number[]): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/events/reorder`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify({ eventIds }),
+  });
+  if (!res.ok) {
+    throw new Error(`Error al guardar el orden de los eventos (${res.status})`);
+  }
 }
 
 // Eliminar un evento

@@ -147,10 +147,11 @@ export default function PhotoGallery({ photos }: PhotoGalleryProps) {
           >
             {/* Botón Cerrar */}
             <button
+              type="button"
               onClick={() => setSelectedPhoto(null)}
-              className="absolute -top-10 right-0 text-white hover:text-gray-300 text-2xl font-bold"
-            >
-              ✕ Cerrar
+              className="fixed top-5 right-5 z-10 flex items-center gap-2 px-4 py-2.5 rounded-full bg-neutral-900/90 hover:bg-neutral-800 text-white text-sm font-semibold border border-white/20 backdrop-blur-md transition cursor-pointer shadow-xl">
+              <span>✕</span>
+              <span>Cerrar</span>
             </button>
 
             {/* Imagen Principal */}
@@ -162,9 +163,6 @@ export default function PhotoGallery({ photos }: PhotoGalleryProps) {
 
             {/* Barra inferior del modal con el nombre y el nuevo botón de descarga individual (HU-3.3) */}
             <div className="mt-4 flex items-center justify-between w-full px-4">
-              <span className="text-slate-300 text-sm font-mono">
-                {selectedPhoto.fileName}
-              </span>
               <button
                 onClick={(e) => handleDownloadSingle(selectedPhoto, e)}
                 className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg shadow transition flex items-center gap-2 cursor-pointer"

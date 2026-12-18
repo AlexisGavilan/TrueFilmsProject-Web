@@ -89,7 +89,7 @@ function EventDetailContent() {
           {/* HU-4.1: Expiration warning notice */}
           {expirationDate && (
             <div className="p-3 mb-6 text-sm bg-amber-950/40 border border-amber-800/50 text-amber-300 rounded-lg">
-              ⚠️ Este contenido y sus fotografías estarán disponibles de forma segura hasta el <strong>{expirationDate}</strong> (límite de 5 días).
+              ⚠️ Este contenido y sus fotografías estarán disponibles de forma segura hasta el <strong>{expirationDate}</strong>.
             </div>
           )}
 
@@ -97,13 +97,6 @@ function EventDetailContent() {
             <span className="text-sm text-neutral-400">
               Status: <strong className="text-green-400">Gallery available</strong> ({photos.length} photos)
             </span>
-
-            <a
-              href={getDownloadUrlByCode(event.accessCode)}
-              className="w-full sm:w-auto bg-neutral-100 hover:bg-white text-neutral-900 font-bold py-3 px-6 rounded-lg transition shadow text-center"
-            >
-              📦 Download Photographs (.zip)
-            </a>
           </div>
         </div>
 

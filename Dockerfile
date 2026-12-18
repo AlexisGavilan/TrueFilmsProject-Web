@@ -11,6 +11,17 @@ RUN npm install
 # Copia el resto del código fuente del frontend
 COPY . .
 
+# Variables públicas necesarias en tiempo de compilación (build) para Next.js
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_INSTAGRAM_URL
+ARG NEXT_PUBLIC_TIKTOK_URL
+ARG NEXT_PUBLIC_YOUTUBE_URL
+
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_INSTAGRAM_URL=$NEXT_PUBLIC_INSTAGRAM_URL \
+    NEXT_PUBLIC_TIKTOK_URL=$NEXT_PUBLIC_TIKTOK_URL \
+    NEXT_PUBLIC_YOUTUBE_URL=$NEXT_PUBLIC_YOUTUBE_URL
+
 # Compila la aplicación para producción (genera la carpeta .next)
 RUN npm run build
 
@@ -18,7 +29,7 @@ RUN npm run build
 FROM node:20-alpine AS runner
 WORKDIR /app
 
-ENV NODE_ENV=development
+ENV NODE_ENV=production
 
 # Copia los archivos necesarios generados en la compilación
 COPY --from=builder /app/public ./public

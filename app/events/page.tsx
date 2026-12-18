@@ -21,6 +21,9 @@ export default function EventsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setSelectedEvent(null);
+    setAccessCode('');
+    setError(null);
     setLoading(false);
     getEvents()
       .then((data) => setEvents(data))
@@ -147,7 +150,7 @@ export default function EventsPage() {
                 placeholder="ej. GV-2026"
                 value={accessCode}
                 onChange={(e) => setAccessCode(e.target.value)}
-                className="w-full px-4 py-3 rounded-lg bg-neutral-800 border border-neutral-700 text-white focus:outline-none focus:border-white transition tracking-wide text-center uppercase"
+                className="w-full px-4 py-3 rounded-lg bg-neutral-800 border border-neutral-700 text-white focus:outline-none focus:border-white transition tracking-wide text-center"
                 autoFocus
                 required
               />
